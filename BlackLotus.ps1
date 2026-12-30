@@ -3,34 +3,49 @@ param([switch]$Check, [switch]$NoAnimation)
 
 function Get-LotusServiceStatus {
     $names = 'SysMain', 'DiagTrack', 'PcaSvc', 'DPS', 'EventLog', 'AppInfo', 'DusmSvc', 'CDPSvc'
-    $metadata = @{}
+    $lastStart = @{}
+    $logStatus = 'No matching event'
     try {
-        $filter = ($names | ForEach-Object { "Name='$_'" }) -join ' OR '
-        Get-CimInstance Win32_Service -Filter $filter -ErrorAction Stop |
-            ForEach-Object { $metadata[$_.Name] = $_ }
-    } catch { }
+        $boot = (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime
+        $filter = @{ LogName='System'; ProviderName='Service Control Manager'; Id=7036; StartTime=$boot }
+        Get-WinEvent -FilterHashtable $filter -ErrorAction Stop | ForEach-Object {
+            $event = $_
+            $data = ([xml]$event.ToXml()).Event.EventData
+            $hex = [string]$data.Binary
+            if ($hex -match '^(?:[0-9a-fA-F]{4})+$') {
+                $bytes = [byte[]]::new($hex.Length / 2)
+                for ($i=0; $i -lt $bytes.Length; $i++) {
+                    $bytes[$i] = [Convert]::ToByte($hex.Substring(2*$i, 2), 16)
+                }
+                $payload = [Text.Encoding]::Unicode.GetString($bytes).TrimEnd([char]0)
+                if ($payload -match '^([^/]+)/4$') {
+                    $name = $Matches[1]
+                    if ($name -in $names -and -not $lastStart.ContainsKey($name)) {
+                        $lastStart[$name] = $event.TimeCreated
+                    }
+                }
+            }
+        }
+    } catch {
+        if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound,*') {
+            $logStatus = 'Log unavailable'
+        }
+    }
     foreach ($name in $names) {
         try {
             $service = Get-Service -Name $name -ErrorAction Stop
-            $started = '-'
-            $entry = $metadata[$name]
-            if ($service.Status -eq 'Running') {
-                $started = 'Unavailable'
-                if ($entry -and $entry.ProcessId -gt 0 -and $entry.ServiceType -match 'Own Process') {
-                    try {
-                        $process = Get-Process -Id $entry.ProcessId -ErrorAction Stop
-                        $started = $process.StartTime.ToString('yyyy-MM-dd HH:mm:ss zzz')
-                    } catch { }
-                }
+            $started = $logStatus
+            if ($lastStart.ContainsKey($name)) {
+                $started = $lastStart[$name].ToString('yyyy-MM-dd HH:mm:ss zzz')
             }
-            [pscustomobject]@{ Service = $name; Status = [string]$service.Status; ProcessStart = $started; Detail = '' }
+            [pscustomobject]@{ Service = $name; Status = [string]$service.Status; LastRunningEvent = $started; Detail = '' }
         }
         catch {
             $status = 'Query failed'
             if ($_.FullyQualifiedErrorId -like 'NoServiceFoundForGivenName,*') {
                 $status = 'Not found'
             }
-            [pscustomobject]@{ Service = $name; Status = $status; ProcessStart = '-'; Detail = $_.Exception.Message }
+            [pscustomobject]@{ Service = $name; Status = $status; LastRunningEvent = '-'; Detail = $_.Exception.Message }
         }
     }
 }
@@ -42,7 +57,7 @@ function Show-LotusServiceStatus {
     } catch {
         Write-Host 'Windows boot: unavailable' -ForegroundColor Yellow
     }
-    Write-Host ('{0,-12} {1,-14} {2}' -f 'Service', 'Status', 'Process started (local)')
+    Write-Host ('{0,-12} {1,-14} {2}' -f 'Service', 'Status', 'Last Running event (local)')
     foreach ($row in (Get-LotusServiceStatus)) {
         $color = switch ($row.Status) {
             'Running' { 'Green' }
@@ -51,10 +66,10 @@ function Show-LotusServiceStatus {
         }
         Write-Host ('{0,-12} ' -f $row.Service) -NoNewline
         Write-Host ('{0,-14} ' -f $row.Status) -ForegroundColor $color -NoNewline
-        Write-Host $row.ProcessStart
+        Write-Host $row.LastRunningEvent
         if ($row.Detail) { Write-Host ('  ' + $row.Detail) -ForegroundColor Gray }
     }
-    Write-Host 'Start times refer to dedicated service processes. Shared process times are omitted.' -ForegroundColor Gray
+    Write-Host 'Source: System log, Service Control Manager event 7036, since Windows boot.' -ForegroundColor Gray
 }
 
 if ($Check) {
@@ -96,3 +111,5 @@ while ($true) {
         default { Write-Host 'Choose 1 or 0.' -ForegroundColor Yellow }
     }
 }
+
+
