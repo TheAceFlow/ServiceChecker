@@ -3,19 +3,58 @@ param([switch]$Check, [switch]$NoAnimation)
 
 function Get-LotusServiceStatus {
     $names = 'SysMain', 'DiagTrack', 'PcaSvc', 'DPS', 'EventLog', 'AppInfo', 'DusmSvc', 'CDPSvc'
+    $metadata = @{}
+    try {
+        $filter = ($names | ForEach-Object { "Name='$_'" }) -join ' OR '
+        Get-CimInstance Win32_Service -Filter $filter -ErrorAction Stop |
+            ForEach-Object { $metadata[$_.Name] = $_ }
+    } catch { }
     foreach ($name in $names) {
         try {
             $service = Get-Service -Name $name -ErrorAction Stop
-            [pscustomobject]@{ Service = $name; Status = [string]$service.Status; Detail = '' }
+            $started = '-'
+            $entry = $metadata[$name]
+            if ($service.Status -eq 'Running') {
+                $started = 'Unavailable'
+                if ($entry -and $entry.ProcessId -gt 0 -and $entry.ServiceType -match 'Own Process') {
+                    try {
+                        $process = Get-Process -Id $entry.ProcessId -ErrorAction Stop
+                        $started = $process.StartTime.ToString('yyyy-MM-dd HH:mm:ss zzz')
+                    } catch { }
+                }
+            }
+            [pscustomobject]@{ Service = $name; Status = [string]$service.Status; ProcessStart = $started; Detail = '' }
         }
         catch {
             $status = 'Query failed'
             if ($_.FullyQualifiedErrorId -like 'NoServiceFoundForGivenName,*') {
                 $status = 'Not found'
             }
-            [pscustomobject]@{ Service = $name; Status = $status; Detail = $_.Exception.Message }
+            [pscustomobject]@{ Service = $name; Status = $status; ProcessStart = '-'; Detail = $_.Exception.Message }
         }
     }
+}
+
+function Show-LotusServiceStatus {
+    try {
+        $boot = (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime
+        Write-Host ("Windows boot: " + $boot.ToString('yyyy-MM-dd HH:mm:ss zzz')) -ForegroundColor Cyan
+    } catch {
+        Write-Host 'Windows boot: unavailable' -ForegroundColor Yellow
+    }
+    Write-Host ('{0,-12} {1,-14} {2}' -f 'Service', 'Status', 'Process started (local)')
+    foreach ($row in (Get-LotusServiceStatus)) {
+        $color = switch ($row.Status) {
+            'Running' { 'Green' }
+            'Stopped' { 'Blue' }
+            default { 'Yellow' }
+        }
+        Write-Host ('{0,-12} ' -f $row.Service) -NoNewline
+        Write-Host ('{0,-14} ' -f $row.Status) -ForegroundColor $color -NoNewline
+        Write-Host $row.ProcessStart
+        if ($row.Detail) { Write-Host ('  ' + $row.Detail) -ForegroundColor Gray }
+    }
+    Write-Host 'Start times refer to dedicated service processes. Shared process times are omitted.' -ForegroundColor Gray
 }
 
 if ($Check) {
@@ -39,8 +78,8 @@ foreach ($line in ($lotus -split '\r?\n')) {
         Start-Sleep -Milliseconds 70
     }
 }
-Write-Host '              B L A C K   L O T U S' -ForegroundColor White
-Write-Host '                Screenshare tools' -ForegroundColor Gray
+Write-Host '               S E R V I C E   C H E C K E R' -ForegroundColor White
+Write-Host '                       by BlackLotus' -ForegroundColor Gray
 
 while ($true) {
     Write-Host ''
@@ -51,7 +90,7 @@ while ($true) {
     switch ($choice.Trim()) {
         '0' { return }
         '1' {
-            Get-LotusServiceStatus | Format-Table -AutoSize -Wrap Service, Status, Detail | Out-Host
+            Show-LotusServiceStatus
             Write-Host 'Service states are observations. Some services start on demand.' -ForegroundColor Gray
         }
         default { Write-Host 'Choose 1 or 0.' -ForegroundColor Yellow }
