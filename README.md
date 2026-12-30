@@ -1,4 +1,4 @@
-# Service Checker by BlackLotus
+# Service Checker by TheAceFlow (BlackLotus)
 
 A PowerShell tool for checking Windows service states during screenshares.
 
@@ -7,10 +7,10 @@ A PowerShell tool for checking Windows service states during screenshares.
 Paste this command into Windows PowerShell 5.1:
 
 ```powershell
-irm -UseBasicParsing 'https://raw.githubusercontent.com/TheAceFlow/ServiceChecker/462226c17db2cd8122ebad945079db90f532e97f/BlackLotus.ps1' | iex
+irm -UseBasicParsing 'https://raw.githubusercontent.com/TheAceFlow/ServiceChecker/main/BlackLotus.ps1' | iex
 ```
 
-The command runs a pinned version of the script from this repository.
+The command runs the latest version of the script from this repository.
 
 ## Usage
 
@@ -26,3 +26,5 @@ Checked services: `SysMain`, `DiagTrack`, `PcaSvc`, `DPS`, `EventLog`, `AppInfo`
 ## Scope
 
 The script reads service states and the Windows event log. It does not change service settings. Some services start on demand; a stopped service alone is not evidence of cheating. A recorded Running event is historical and may precede a later stop.
+
+

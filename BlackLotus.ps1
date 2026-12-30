@@ -94,7 +94,7 @@ foreach ($line in ($lotus -split '\r?\n')) {
     }
 }
 Write-Host '               S E R V I C E   C H E C K E R' -ForegroundColor White
-Write-Host '                       by BlackLotus' -ForegroundColor Gray
+Write-Host '                       by TheAceFlow (BlackLotus)' -ForegroundColor Gray
 
 while ($true) {
     Write-Host ''
@@ -111,5 +111,6 @@ while ($true) {
         default { Write-Host 'Choose 1 or 0.' -ForegroundColor Yellow }
     }
 }
+
 
 
