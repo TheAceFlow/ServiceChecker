@@ -28,3 +28,10 @@ Checked services: `SysMain`, `DiagTrack`, `PcaSvc`, `DPS`, `EventLog`, `AppInfo`
 The script reads service states and the Windows event log. It does not change service settings. Some services start on demand; a stopped service alone is not evidence of cheating. A recorded Running event is historical and may precede a later stop.
 
 
+## Device check
+
+Select **2** for the firmware HWID and VM guest indicators. The HWID is the SMBIOS system UUID, displayed locally; no data is uploaded. It may be absent, duplicated or changed and is not proof of identity.
+
+The VM check reports matching manufacturer, model, product and BIOS strings, plus any failed queries. Hypervisor presence is shown separately because Hyper-V / VBS can run on physical PCs. It checks whether the current Windows environment has known VM guest indicators; it does not inventory other VMs. No indicators does not exclude virtualization, and a VM indicator alone is not evidence of cheating.
+
+For structured local output: `& .\BlackLotus.ps1 -DeviceCheck`.
